@@ -158,9 +158,10 @@
   <string name="profile_plugin">Plugin: %s</string>
   <string name="plugin_auto_connect_unlock_only">This plugin might not work with Auto Connect</string>
   
-  <!-- acl import messages -->
-  <string name="acl_format_invalid">Invalid ACL format. Please ensure it contains [proxy_all] or [bypass_all] strategy.</string>
-  <string name="acl_import_success">ACL imported successfully</string>
+   <!-- acl import messages -->
+   <string name="acl_format_invalid">Invalid ACL format. Please ensure it contains [proxy_all] or [bypass_all] strategy.</string>
+   <string name="acl_import_success">ACL imported successfully</string>
+   <string name="action_import_acl_file">Import from file...</string>
   
   <!-- acl clear messages -->
   <string name="action_clear_acl">Clear ACL</string>

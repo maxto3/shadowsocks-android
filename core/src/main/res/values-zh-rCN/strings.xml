@@ -191,9 +191,10 @@
     <string name="service_subscription_working">"正在更新订阅 (%d / %d)"</string>
     <string name="service_subscription_finishing">"订阅更新中"</string>
     
-    <!-- acl import messages -->
-    <string name="acl_format_invalid">"ACL 格式无效。请确保它包含 [proxy_all] 或 [bypass_all] 策略。"</string>
-    <string name="acl_import_success">"ACL 导入成功"</string>
+     <!-- acl import messages -->
+     <string name="acl_format_invalid">"ACL 格式无效。请确保它包含 [proxy_all] 或 [bypass_all] 策略。"</string>
+     <string name="acl_import_success">"ACL 导入成功"</string>
+     <string name="action_import_acl_file">"从文件导入..."</string>
     
     <!-- acl clear messages -->
     <string name="action_clear_acl">"清空 ACL"</string>

@@ -6,8 +6,8 @@
           android:alphabeticShortcut="n"
           app:showAsAction="always">
         <menu>
-            <item android:id="@+id/action_import_clipboard"
-                  android:title="@string/action_import"
+            <item android:id="@+id/action_import_file"
+                  android:title="@string/action_import_acl_file"
                   android:alphabeticShortcut="v"/>
             <item android:id="@+id/action_clear_acl"
                   android:title="@string/action_clear_acl"/>

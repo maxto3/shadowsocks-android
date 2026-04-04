@@ -23,6 +23,8 @@ package com.github.shadowsocks.acl
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.DialogInterface
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Parcelable
 import android.text.Editable
@@ -33,6 +35,7 @@ import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
@@ -391,6 +394,7 @@ class CustomRulesFragment : ToolbarFragment(), Toolbar.OnMenuItemClickListener, 
     private lateinit var list: RecyclerView
     private var mode: ActionMode? = null
     private lateinit var undoManager: UndoSnackbarManager<Any>
+    private lateinit var importFileLauncher: androidx.activity.result.ActivityResultLauncher<String>
 
     private fun onSelectedItemsUpdated() {
         if (selectedItems.isEmpty()) mode?.finish() else if (mode == null) {
@@ -433,6 +437,14 @@ class CustomRulesFragment : ToolbarFragment(), Toolbar.OnMenuItemClickListener, 
         list.adapter = adapter
         FastScrollerBuilder(list).useMd2Style().build()
         undoManager = UndoSnackbarManager(activity, adapter::undo)
+        
+        // Initialize file import launcher
+        importFileLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) {
+                importAclFromFile(uri)
+            }
+        }
+        
         ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.START) {
             override fun getSwipeDirs(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int =
                     if (isEnabled && selectedItems.isEmpty()) super.getSwipeDirs(recyclerView, viewHolder) else 0
@@ -477,40 +489,49 @@ class CustomRulesFragment : ToolbarFragment(), Toolbar.OnMenuItemClickListener, 
                 if (success) R.string.action_export_msg else R.string.action_export_err).show()
     }
 
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_import_clipboard) {
-            try {
-                val aclText = Core.clipboard.primaryClip!!.getItemAt(0).text.toString()
+    private fun importAclFromFile(uri: Uri) {
+        val activity = requireActivity() as MainActivity
+        try {
+            // Read file content from URI
+            val aclText = activity.contentResolver.openInputStream(uri)?.use { stream ->
+                stream.bufferedReader().use { it.readText() }
+            } ?: throw Exception("Failed to read file content")
 
-                // Validate ACL format
-                if (!Acl.isValid(aclText)) {
-                    (activity as MainActivity).snackbar().setText(R.string.acl_format_invalid).show()
-                    return true
-                }
-
-                // Clear current list (overwrite instead of append)
-                val acl = Acl.customRules
-                acl.bypassHostnames.clear()
-                acl.proxyHostnames.clear()
-                acl.subnets.clear()
-                acl.urls.clear()
-
-                // Parse new ACL content
-                val newAcl = Acl().fromReader(aclText.reader())
-                acl.fromAcl(newAcl)
-
-                // Save to file
-                Acl.customRules = acl
-
-                // Refresh UI
-                adapter.refreshAdapterData()
-
-                // Show success message
-                (activity as MainActivity).snackbar().setText(R.string.acl_import_success).show()
-            } catch (exc: Exception) {
-                (activity as MainActivity).snackbar().setText(R.string.action_import_err).show()
-                Timber.d(exc)
+            // Validate ACL format
+            if (!Acl.isValid(aclText)) {
+                activity.snackbar().setText(R.string.acl_format_invalid).show()
+                return
             }
+
+            // Clear current list (overwrite instead of append)
+            val acl = Acl.customRules
+            acl.bypassHostnames.clear()
+            acl.proxyHostnames.clear()
+            acl.subnets.clear()
+            acl.urls.clear()
+
+            // Parse new ACL content
+            val newAcl = Acl().fromReader(aclText.reader())
+            acl.fromAcl(newAcl)
+
+            // Save to file
+            Acl.customRules = acl
+
+            // Refresh UI
+            adapter.refreshAdapterData()
+
+            // Show success message
+            activity.snackbar().setText(R.string.acl_import_success).show()
+        } catch (exc: Exception) {
+            activity.snackbar().setText(R.string.action_import_err).show()
+            Timber.d(exc)
+        }
+    }
+
+    override fun onMenuItemClick(item: MenuItem): Boolean {
+        if (item.itemId == R.id.action_import_file) {
+            // Launch file picker for .acl files
+            importFileLauncher.launch("application/octet-stream")
             return true
         } else if (item.itemId == R.id.action_clear_acl) {
             try {
