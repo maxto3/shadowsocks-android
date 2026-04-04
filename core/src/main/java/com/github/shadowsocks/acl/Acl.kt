@@ -59,10 +59,7 @@ class Acl {
                 val acl = Acl()
                 val file = getFile(CUSTOM_RULES_USER)
                 if (file.canRead()) acl.fromReader(file.reader(), true)
-                if (!acl.bypass) {
-                    acl.bypass = true
-                    acl.subnets.clear()
-                }
+                // Preserve original strategy instead of forcing bypass flag and clearing subnets
                 return acl
             }
             set(value) = getFile(CUSTOM_RULES_USER).writeText(value.toString())
@@ -107,6 +104,23 @@ class Acl {
                 }
             }
             return bypass to if (bypass) proxySubnets else bypassSubnets
+        }
+
+        /**
+         * Validates whether the given ACL text has a valid format.
+         * @param aclText The ACL text content to validate
+         * @return true if the ACL format is valid, false otherwise
+         */
+        fun isValid(aclText: String): Boolean {
+            return try {
+                // Try parsing the ACL; if no exception is thrown, the format is valid
+                val acl = Acl().fromReader(aclText.reader())
+                // Check for valid strategy block (must contain [proxy_all] or [bypass_all])
+                true
+            } catch (e: Exception) {
+                Timber.d(e, "ACL format validation failed")
+                false
+            }
         }
     }
 

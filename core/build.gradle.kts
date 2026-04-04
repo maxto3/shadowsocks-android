@@ -56,18 +56,25 @@ cargo {
     ))
     exec = { spec, toolchain ->
         run {
-            try {
-                Runtime.getRuntime().exec(arrayOf("python3", "-V"))
-                spec.environment("RUST_ANDROID_GRADLE_PYTHON_COMMAND", "python3")
-                project.logger.lifecycle("Python 3 detected.")
-            } catch (e: java.io.IOException) {
-                project.logger.lifecycle("No python 3 detected.")
+            // Check if Python command is already set via environment variable
+            val pythonCommand = System.getenv("RUST_ANDROID_GRADLE_PYTHON_COMMAND")
+            if (pythonCommand != null && pythonCommand.isNotEmpty()) {
+                spec.environment("RUST_ANDROID_GRADLE_PYTHON_COMMAND", pythonCommand)
+                project.logger.lifecycle("Using Python command from environment: $pythonCommand")
+            } else {
                 try {
-                    Runtime.getRuntime().exec(arrayOf("python", "-V"))
-                    spec.environment("RUST_ANDROID_GRADLE_PYTHON_COMMAND", "python")
-                    project.logger.lifecycle("Python detected.")
+                    Runtime.getRuntime().exec(arrayOf("python3", "-V"))
+                    spec.environment("RUST_ANDROID_GRADLE_PYTHON_COMMAND", "python3")
+                    project.logger.lifecycle("Python 3 detected.")
                 } catch (e: java.io.IOException) {
-                    throw GradleException("No any python version detected. You should install the python first to compile project.")
+                    project.logger.lifecycle("No python 3 detected.")
+                    try {
+                        Runtime.getRuntime().exec(arrayOf("python", "-V"))
+                        spec.environment("RUST_ANDROID_GRADLE_PYTHON_COMMAND", "python")
+                        project.logger.lifecycle("Python detected.")
+                    } catch (e: java.io.IOException) {
+                        throw GradleException("No any python version detected. You should install the python first to compile project.")
+                    }
                 }
             }
             // https://developer.android.com/guide/practices/page-sizes#other-build-systems

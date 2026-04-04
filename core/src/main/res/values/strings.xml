@@ -157,4 +157,23 @@
   <string name="plugin_untrusted">Warning: This plugin does not seem to come from a known trusted source.</string>
   <string name="profile_plugin">Plugin: %s</string>
   <string name="plugin_auto_connect_unlock_only">This plugin might not work with Auto Connect</string>
+  
+  <!-- acl import messages -->
+  <string name="acl_format_invalid">Invalid ACL format. Please ensure it contains [proxy_all] or [bypass_all] strategy.</string>
+  <string name="acl_import_success">ACL imported successfully</string>
+  
+  <!-- acl clear messages -->
+  <string name="action_clear_acl">Clear ACL</string>
+  <string name="action_clear_acl_msg">ACL cleared successfully</string>
+  
+  <!-- acl generate china ip list messages -->
+  <string name="action_generate_china_ip_list">Generate China IP List</string>
+  <string name="action_generate_china_ip_list_msg">China IP list generated successfully</string>
+  <string name="action_generate_china_ip_list_progress">Generating China IP list...</string>
+  <string name="action_generate_china_ip_list_downloading">Downloading APNIC data...</string>
+  <string name="action_generate_china_ip_list_parsing">Parsing IP addresses...</string>
+  <string name="action_generate_china_ip_list_merging">Merging CIDR blocks...</string>
+  <string name="action_generate_china_ip_list_saving">Saving ACL file...</string>
+  <string name="action_generate_china_ip_list_error">Failed to generate China IP list: %s</string>
+  <string name="action_generate_china_ip_list_result">Generated %1$d IPv4 and %2$d IPv6 CIDR blocks</string>
 </resources>

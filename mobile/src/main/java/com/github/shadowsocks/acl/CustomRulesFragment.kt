@@ -55,6 +55,7 @@ import com.github.shadowsocks.widget.ListHolderListener
 import com.github.shadowsocks.widget.MainListListener
 import com.github.shadowsocks.widget.UndoSnackbarManager
 import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.*
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.fastscroll.FastScrollerBuilder
 import timber.log.Timber
@@ -295,13 +296,26 @@ class CustomRulesFragment : ToolbarFragment(), Toolbar.OnMenuItemClickListener, 
             return index
         }
         fun addToProxy(input: String): Int? {
-            val acl = Acl().fromReader(input.reader(), true)
+            // Do not use defaultBypass = true, let ACL determine based on actual content
+            val acl = Acl().fromReader(input.reader())
             var result: Int? = null
-            if (acl.bypass) acl.subnets.asIterable().asSequence().map { addSubnet(it) }
+
+            // Decide what to add based on ACL's strategy
+            if (acl.bypass) {
+                // bypass_all strategy: add proxyHostnames and urls
+                acl.proxyHostnames.asIterable().asSequence().map { addHostname(it) }
                     .forEach { if (result == null) result = it }
-            (acl.proxyHostnames.asIterable().asSequence().map { addHostname(it) } +
-                    acl.urls.asIterable().asSequence().map { addURL(it) })
+                acl.urls.asIterable().asSequence().map { addURL(it) }
                     .forEach { if (result == null) result = it }
+            } else {
+                // proxy_all strategy: add bypassHostnames and subnets
+                acl.bypassHostnames.asIterable().asSequence().map { addHostname(it) }
+                    .forEach { if (result == null) result = it }
+                acl.subnets.asIterable().asSequence().map { addSubnet(it) }
+                    .forEach { if (result == null) result = it }
+                acl.urls.asIterable().asSequence().map { addURL(it) }
+                    .forEach { if (result == null) result = it }
+            }
             return result
         }
 
@@ -358,6 +372,13 @@ class CustomRulesFragment : ToolbarFragment(), Toolbar.OnMenuItemClickListener, 
             selectedItems.addAll(acl.proxyHostnames.asIterable())
             selectedItems.addAll(acl.urls.asIterable())
             onSelectedItemsUpdated()
+            notifyDataSetChanged()
+        }
+
+        /**
+         * Refreshes adapter data to update UI display after import overwrite.
+         */
+        fun refreshAdapterData() {
             notifyDataSetChanged()
         }
     }
@@ -456,31 +477,115 @@ class CustomRulesFragment : ToolbarFragment(), Toolbar.OnMenuItemClickListener, 
                 if (success) R.string.action_export_msg else R.string.action_export_err).show()
     }
 
-    override fun onMenuItemClick(item: MenuItem): Boolean = when (item.itemId) {
-        R.id.action_manual_settings -> {
-            AclRuleDialogFragment().apply {
-                arg(AclArg(AclItem()))
-                key()
-            }.show(parentFragmentManager, null)
-            true
-        }
-        R.id.action_import_clipboard -> {
+    override fun onMenuItemClick(item: MenuItem): Boolean {
+        if (item.itemId == R.id.action_import_clipboard) {
             try {
-                check(adapter.addToProxy(Core.clipboard.primaryClip!!.getItemAt(0).text.toString()) != null)
+                val aclText = Core.clipboard.primaryClip!!.getItemAt(0).text.toString()
+
+                // Validate ACL format
+                if (!Acl.isValid(aclText)) {
+                    (activity as MainActivity).snackbar().setText(R.string.acl_format_invalid).show()
+                    return true
+                }
+
+                // Clear current list (overwrite instead of append)
+                val acl = Acl.customRules
+                acl.bypassHostnames.clear()
+                acl.proxyHostnames.clear()
+                acl.subnets.clear()
+                acl.urls.clear()
+
+                // Parse new ACL content
+                val newAcl = Acl().fromReader(aclText.reader())
+                acl.fromAcl(newAcl)
+
+                // Save to file
+                Acl.customRules = acl
+
+                // Refresh UI
+                adapter.refreshAdapterData()
+
+                // Show success message
+                (activity as MainActivity).snackbar().setText(R.string.acl_import_success).show()
             } catch (exc: Exception) {
                 (activity as MainActivity).snackbar().setText(R.string.action_import_err).show()
                 Timber.d(exc)
             }
-            true
+            return true
+        } else if (item.itemId == R.id.action_clear_acl) {
+            try {
+                // Clear current list in memory (same as import clipboard)
+                val acl = Acl.customRules
+                acl.bypassHostnames.clear()
+                acl.proxyHostnames.clear()
+                acl.subnets.clear()
+                acl.urls.clear()
+
+                // Save the cleared ACL to custom-rules-user file
+                Acl.customRules = acl
+
+                // Clear custom-rules file (legacy or secondary storage) - write empty ACL
+                Acl.save(Acl.CUSTOM_RULES, Acl())
+
+                // Refresh UI
+                adapter.refreshAdapterData()
+
+                // Show success message
+                (activity as MainActivity).snackbar().setText(R.string.action_clear_acl_msg).show()
+            } catch (exc: Exception) {
+                (activity as MainActivity).snackbar().setText(R.string.action_import_err).show()
+                Timber.d(exc)
+            }
+            return true
+        } else if (item.itemId == R.id.action_generate_china_ip_list) {
+            // Show progress dialog
+            val progressDialog = android.app.ProgressDialog(context)
+            progressDialog.setMessage(getString(R.string.action_generate_china_ip_list_progress))
+            progressDialog.setCancelable(false)
+            progressDialog.show()
+
+            val isVpnRunning = (activity as? MainActivity)?.state == BaseService.State.Connected
+
+            // Generate China IP list in background
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val generator = ChinaIPListGenerator()
+                    val result = generator.generateChinaIPList(includeIPv6 = true, vpnServiceRunning = isVpnRunning)
+
+                    withContext(Dispatchers.Main) {
+                        progressDialog.dismiss()
+
+                    result.onSuccess { stats ->
+                        // Refresh adapter data after generating China IP list
+                        adapter.refreshAdapterData()
+
+                        // Show success message with statistics
+                        (activity as MainActivity).snackbar().setText(
+                            "${getString(R.string.action_generate_china_ip_list_msg)}\n$stats"
+                        ).show()
+                    }.onFailure { e ->
+                        // Show error message with detail to help debugging
+                        val errorDetail = e.message ?: e.toString()
+                        Timber.e(e, "China IP list generation failed")
+                        (activity as MainActivity).snackbar()
+                            .setText("${getString(R.string.action_generate_china_ip_list_error)}: $errorDetail")
+                            .setDuration(com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                            .show()
+                    }
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        progressDialog.dismiss()
+                        (activity as MainActivity).snackbar().setText(
+                            e.message ?: getString(R.string.action_generate_china_ip_list_error)
+                        ).show()
+                        Timber.e(e, "Failed to generate China IP list")
+                    }
+                }
+            }
+            return true
         }
-        R.id.action_import_gfwlist -> {
-            val acl = Acl().fromId(Acl.GFWLIST)
-            if (acl.bypass) acl.subnets.asIterable().forEach { adapter.addSubnet(it) }
-            acl.proxyHostnames.asIterable().forEach { adapter.addHostname(it) }
-            acl.urls.asIterable().forEach { adapter.addURL(it) }
-            true
-        }
-        else -> false
+        return false
     }
 
     override fun onDetach() {

@@ -48,8 +48,8 @@ fun Project.setupCore() {
     setupCommon()
     android.apply {
         defaultConfig {
-            versionCode = 5030550
-            versionName = "5.3.5-nightly"
+            versionCode = 5030554
+            versionName = "5.3.5-r6"
         }
         compileOptions.isCoreLibraryDesugaringEnabled = true
         lint.apply {

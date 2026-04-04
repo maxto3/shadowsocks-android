@@ -6,15 +6,13 @@
           android:alphabeticShortcut="n"
           app:showAsAction="always">
         <menu>
-            <item android:id="@+id/action_manual_settings"
-                  android:title="@string/add_profile_methods_manual_settings"
-                  android:alphabeticShortcut="n"
-                  app:alphabeticModifiers="CTRL|SHIFT"/>
             <item android:id="@+id/action_import_clipboard"
                   android:title="@string/action_import"
                   android:alphabeticShortcut="v"/>
-            <item android:id="@+id/action_import_gfwlist"
-                  android:title="@string/route_entry_gfwlist"/>
+            <item android:id="@+id/action_clear_acl"
+                  android:title="@string/action_clear_acl"/>
+            <item android:id="@+id/action_generate_china_ip_list"
+                  android:title="@string/action_generate_china_ip_list"/>
         </menu>
     </item>
 </menu>
