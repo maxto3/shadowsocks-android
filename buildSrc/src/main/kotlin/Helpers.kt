@@ -33,6 +33,8 @@ fun Project.setupCommon() {
             sourceCompatibility = javaVersion
             targetCompatibility = javaVersion
         }
+        // Add NDK version configuration - upgrade to 30.0.14904198
+        ndkVersion = "30.0.14904198"
         lint.apply {
             warning += "ExtraTranslation"
             warning += "ImpliedQuantity"
@@ -49,7 +51,7 @@ fun Project.setupCore() {
     android.apply {
         defaultConfig {
             versionCode = 5030554
-            versionName = "5.3.5-r6"
+            versionName = "5.3.5-r7"
         }
         compileOptions.isCoreLibraryDesugaringEnabled = true
         lint.apply {
