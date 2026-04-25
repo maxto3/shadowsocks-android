@@ -43,7 +43,64 @@ class ChinaIPListGeneratorTest {
         val ipv6 = listOf("2001:db8::/33", "2001:db8:8000::/33")
         val mergedIpv6 = ChinaIPListGenerator.mergeCIDRBlocksRecursively(ipv6, 128)
         println("Merged IPv6: $mergedIpv6")
-        val expectedIpv6 = java.net.InetAddress.getByName("2001:db8::").hostAddress + "/32"
+        val expectedIpv6 = java.net.InetAddress.getByName("2001:db8::").hostAddress!! + "/32"
         Assert.assertEquals(listOf(expectedIpv6), mergedIpv6)
+    }
+
+    @Test
+    fun testIsDomainCoveredByWildcard() {
+        // a.b.example.com is covered by example.com
+        Assert.assertTrue(ChinaIPListGenerator.isDomainCoveredByWildcard("a.b.example.com", setOf("example.com")))
+
+        // a.b.example.com is covered by b.example.com
+        Assert.assertTrue(ChinaIPListGenerator.isDomainCoveredByWildcard("a.b.example.com", setOf("b.example.com")))
+
+        // a.b.example.com IS covered by com (TLD matches as parent domain)
+        Assert.assertTrue(ChinaIPListGenerator.isDomainCoveredByWildcard("a.b.example.com", setOf("com")))
+
+        // a.b.example.com is NOT covered by x.example.com
+        Assert.assertFalse(ChinaIPListGenerator.isDomainCoveredByWildcard("a.b.example.com", setOf("x.example.com")))
+
+        // Single part domain (no dot) - no parent to check
+        Assert.assertFalse(ChinaIPListGenerator.isDomainCoveredByWildcard("localhost", setOf("localhost")))
+
+        // Exact match should NOT be covered (only PARENT domains)
+        Assert.assertFalse(ChinaIPListGenerator.isDomainCoveredByWildcard("example.com", setOf("example.com")))
+    }
+
+    @Test
+    fun testRemoveRedundantDomains() {
+        // Empty set
+        Assert.assertTrue(ChinaIPListGenerator.removeRedundantDomains(emptySet()).isEmpty())
+
+        // || entries: a.b.example.com should be removed when ||example.com exists
+        val input1 = setOf("||example.com", "||a.b.example.com")
+        val result1 = ChinaIPListGenerator.removeRedundantDomains(input1)
+        Assert.assertEquals(setOf("||example.com"), result1)
+
+        // || entries: both kept when no parent relationship
+        val input2 = setOf("||example.com", "||other.com")
+        val result2 = ChinaIPListGenerator.removeRedundantDomains(input2)
+        Assert.assertEquals(setOf("||example.com", "||other.com"), result2)
+
+        // | entries: |a.b.example.com should be removed when ||example.com exists
+        val input3 = setOf("||example.com", "|a.b.example.com")
+        val result3 = ChinaIPListGenerator.removeRedundantDomains(input3)
+        Assert.assertEquals(setOf("||example.com"), result3)
+
+        // | entries: |example.com should be removed when ||example.com exists (exact match)
+        val input4 = setOf("||example.com", "|example.com")
+        val result4 = ChinaIPListGenerator.removeRedundantDomains(input4)
+        Assert.assertEquals(setOf("||example.com"), result4)
+
+        // Regex entries are always kept
+        val input5 = setOf("||example.com", "(?:^|\\.)test\\.com$")
+        val result5 = ChinaIPListGenerator.removeRedundantDomains(input5)
+        Assert.assertEquals(setOf("||example.com", "(?:^|\\.)test\\.com$"), result5)
+
+        // Complex: ||cn covers all .cn subdomains
+        val input6 = setOf("||cn", "||baidu.cn", "||taobao.cn", "||example.com")
+        val result6 = ChinaIPListGenerator.removeRedundantDomains(input6)
+        Assert.assertEquals(setOf("||cn", "||example.com"), result6)
     }
 }

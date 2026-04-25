@@ -168,6 +168,75 @@ class ChinaIPListGenerator(private val context: Context = Core.deviceStorage) {
                 }
             } }
         }
+
+        /**
+         * Checks if a bare domain (no prefix) is covered by any parent domain in the given set.
+         * E.g. "a.b.example.com" is covered if "b.example.com" or "example.com" is in parentSet.
+         * Matches Is-DomainCoveredByWildcard in Generate-ACL.ps1.
+         */
+        internal fun isDomainCoveredByWildcard(domain: String, parentSet: Set<String>): Boolean {
+            val parts = domain.split('.')
+            for (i in 1 until parts.size) {
+                val parentDomain = parts.subList(i, parts.size).joinToString(".")
+                if (parentSet.contains(parentDomain)) return true
+            }
+            return false
+        }
+
+        /**
+         * Removes redundant domain entries covered by broader ||domain rules.
+         * Uses O(n*L) algorithm: for each domain, walks up the hierarchy (max L ~10 levels)
+         * and checks O(1) HashSet membership. Much faster than O(n^2) wildcard matching.
+         * Matches Remove-RedundantDomains in Generate-ACL.ps1.
+         */
+        internal fun removeRedundantDomains(domainSet: Set<String>): Set<String> {
+            if (domainSet.isEmpty()) return domainSet
+
+            val subdomainWild = mutableListOf<String>()   // || entries
+            val exactWild = mutableListOf<String>()        // | entries
+            val regexList = mutableListOf<String>()        // other entries (regex, etc.)
+
+            for (entry in domainSet) {
+                when {
+                    entry.startsWith("||") -> subdomainWild.add(entry)
+                    entry.startsWith("|") -> exactWild.add(entry)
+                    else -> regexList.add(entry)
+                }
+            }
+
+            // Sort || entries by length ascending (shorter = more generic, should be kept first)
+            val sortedSubdomain = subdomainWild.sortedBy { it.length }
+            val keptDomainSet = mutableSetOf<String>()  // bare domains kept so far
+            val keptSubdomain = mutableListOf<String>()
+
+            for (entry in sortedSubdomain) {
+                val domainPart = entry.substring(2)  // strip "||"
+                // O(L) check: walk up domain hierarchy, each parent check is O(1) HashSet lookup
+                if (!isDomainCoveredByWildcard(domainPart, keptDomainSet)) {
+                    keptDomainSet.add(domainPart)
+                    keptSubdomain.add(entry)
+                }
+            }
+
+            // Process | entries against kept wildcards
+            val keptExact = mutableListOf<String>()
+            for (entry in exactWild) {
+                val domainPart = entry.substring(1)  // strip "|"
+                // Check if this exact domain is covered by any kept wildcard
+                val covered = keptDomainSet.contains(domainPart) ||
+                        isDomainCoveredByWildcard(domainPart, keptDomainSet)
+                if (!covered) {
+                    keptExact.add(entry)
+                }
+            }
+
+            // Rebuild result set
+            val result = mutableSetOf<String>()
+            result.addAll(keptSubdomain)
+            result.addAll(keptExact)
+            result.addAll(regexList)
+            return result
+        }
     }
 
     suspend fun generateChinaIPList(
@@ -192,21 +261,29 @@ class ChinaIPListGenerator(private val context: Context = Core.deviceStorage) {
             } else emptyList()
 
             // 2. Process Domain Data
-            val bypassDomainsSet = DEFAULT_BYPASS_DOMAINS.toMutableSet()
-            val proxyDomainsSet = mutableSetOf<String>()
+            val bypassDomains = DEFAULT_BYPASS_DOMAINS.toMutableSet()
+            val proxyDomains = mutableSetOf<String>()
 
-            bypassDomainsSet.addAll(directListDeferred.await())
-            proxyDomainsSet.addAll(proxyListDeferred.await())
+            bypassDomains.addAll(directListDeferred.await())
+            proxyDomains.addAll(proxyListDeferred.await())
 
             // 3. Load Local Custom Files
             readLocalDomainFile("bypass_domain.acl").let {
-                bypassDomainsSet.addAll(it)
+                bypassDomains.addAll(it)
             }
             readLocalDomainFile("proxy_domain.acl").let {
-                proxyDomainsSet.addAll(it)
+                proxyDomains.addAll(it)
             }
 
-            // 4. Build ACL
+            // 4. Deduplicate: Remove from proxy list any domains already covered by bypass list
+            // Local bypass_domain.acl has higher priority than remote proxy list
+            proxyDomains.removeAll(bypassDomains)
+
+            // 5. Remove redundant domains within each list (e.g. ||steamcontent.com covers |*.steamcontent.com)
+            val bypassDomainsSet = removeRedundantDomains(bypassDomains)
+            val proxyDomainsSet = removeRedundantDomains(proxyDomains)
+
+            // 6. Build ACL
             val sb = StringBuilder()
             sb.append("[proxy_all]\n\n[bypass_list]\n")
             aggregatedIPv4.forEach { sb.append(it).append('\n') }
@@ -218,7 +295,7 @@ class ChinaIPListGenerator(private val context: Context = Core.deviceStorage) {
 
             val aclContent = sb.toString()
 
-            // 5. Save
+            // 7. Save
             val outputFile = Acl.getFile(Acl.CUSTOM_RULES_USER, context)
             outputFile.writeText(aclContent)
 
