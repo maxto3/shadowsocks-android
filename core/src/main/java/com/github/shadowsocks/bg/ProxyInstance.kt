@@ -29,6 +29,7 @@ import com.github.shadowsocks.core.R
 import com.github.shadowsocks.database.Profile
 import com.github.shadowsocks.plugin.PluginConfiguration
 import com.github.shadowsocks.plugin.PluginManager
+import com.github.shadowsocks.plugin.PluginOptions
 import com.github.shadowsocks.preference.DataStore
 import kotlinx.coroutines.CoroutineScope
 import org.json.JSONArray
@@ -67,6 +68,24 @@ class ProxyInstance(val profile: Profile, private val route: String = profile.ro
     var trafficMonitor: TrafficMonitor? = null
     val plugin by lazy { PluginManager.init(PluginConfiguration(profile.plugin ?: "")) }
 
+    companion object {
+        fun isPluginUdpEnabled(supportsUdp: Boolean, options: PluginOptions): Boolean {
+            if (!supportsUdp) return false
+            val udpOpt = options["udp"]?.lowercase()
+            return udpOpt != "0" && udpOpt != "false"
+        }
+
+        fun resolveMainMode(hasUdpFallback: Boolean, hasPlugin: Boolean, pluginSupportsUdp: Boolean): String = when {
+            hasUdpFallback -> "tcp_only"
+            !hasPlugin -> "tcp_and_udp"
+            pluginSupportsUdp -> "tcp_and_udp"
+            else -> "tcp_only"
+        }
+    }
+
+    val pluginSupportsUdp: Boolean
+        get() = plugin?.let { isPluginUdpEnabled(it.supportsUdp, it.options) } == true
+
     /**
      * Sensitive shadowsocks configuration file requires extra protection. It may be stored in encrypted storage or
      * device storage, depending on which is currently available.
@@ -78,11 +97,15 @@ class ProxyInstance(val profile: Profile, private val route: String = profile.ro
         // init JSON config
         this.configFile = configFile
         val config = profile.toJson()
-        plugin?.let { (path, opts, isV2) ->
+        plugin?.let { (path, opts, isV2, _) ->
+            val launchOpts = PluginOptions(opts.id, opts.toString())
             if (service.isVpnService) {
-                if (isV2) opts["__android_vpn"] = "" else config.put("plugin_args", JSONArray(arrayOf("-V")))
+                if (isV2) launchOpts["__android_vpn"] = null else config.put("plugin_args", JSONArray(arrayOf("-V")))
             }
-            config.put("plugin", path).put("plugin_opts", opts.toString())
+            val pluginMode = if (mode == "tcp_and_udp" && pluginSupportsUdp) "tcp_and_udp" else "tcp_only"
+            config.put("plugin", path)
+                .put("plugin_opts", launchOpts.toString())
+                .put("plugin_mode", pluginMode)
         }
         config.put("dns", "unix://local_dns_path")
         config.put("mode", mode)

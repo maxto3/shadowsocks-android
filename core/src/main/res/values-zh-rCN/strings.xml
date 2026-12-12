@@ -132,6 +132,7 @@
     <string name="plugin">"插件"</string>
     <string name="plugin_configure">"配置…"</string>
     <string name="plugin_disabled">"禁用"</string>
+    <string name="plugin_udp_handled">"由插件转发 (SIP003u)"</string>
     <string name="plugin_unknown">"未知插件 %s"</string>
     <string name="plugin_untrusted">"警告：该插件似乎并非来自已知的可信源。"</string>
     <string name="profile_plugin">"插件：%s"</string>

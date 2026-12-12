@@ -54,4 +54,7 @@ abstract class ResolvedPlugin(protected val resolveInfo: ResolveInfo) : Plugin()
         Core.getPackageInfo(packageName).signaturesCompat?.any(PluginManager.trustedSignatures::contains) == true
     }
     override val directBootAware get() = Build.VERSION.SDK_INT < 24 || componentInfo.directBootAware
+    override val supportsUdp by lazy {
+        componentInfo.metaData?.getBoolean(PluginContract.METADATA_KEY_SUPPORTS_UDP, false) == true
+    }
 }

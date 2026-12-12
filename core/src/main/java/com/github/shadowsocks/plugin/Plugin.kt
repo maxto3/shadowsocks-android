@@ -31,6 +31,7 @@ abstract class Plugin {
     open val packageName: String get() = ""
     open val trusted: Boolean get() = true
     open val directBootAware: Boolean get() = true
+    open val supportsUdp: Boolean get() = false
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

@@ -183,7 +183,12 @@ data class Profile(
                     feature?.copyFeatureSettingsTo(this)
                     val id = json.optString("plugin")
                     if (!id.isNullOrEmpty()) {
-                        plugin = PluginOptions(id, json.optString("plugin_opts")).toString(false)
+                        val opts = PluginOptions(id, json.optString("plugin_opts"))
+                        val pluginMode = json.optString("plugin_mode")
+                        if (id == "kcptun" && pluginMode == "tcp_only" && !opts.containsKey("udp")) {
+                            opts["udp"] = "0"
+                        }
+                        plugin = opts.toString(false)
                     }
                     name = json.optString("remarks")
                     route = json.optString("route", route)

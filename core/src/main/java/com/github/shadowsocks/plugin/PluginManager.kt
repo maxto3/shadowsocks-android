@@ -122,6 +122,7 @@ object PluginManager {
             val path: String,
             val options: PluginOptions,
             val isV2: Boolean = false,
+            val supportsUdp: Boolean = false,
     )
 
     // the following parts are meant to be used by :bg
@@ -158,11 +159,13 @@ object PluginManager {
         }
         val provider = providers.single().providerInfo
         val options = configuration.getOptions { provider.loadString(PluginContract.METADATA_KEY_DEFAULT_CONFIG) }
-        val isV2 = (provider.applicationInfo.metaData?.getString(PluginContract.METADATA_KEY_VERSION)
-            ?.substringBefore('.')?.toIntOrNull() ?: 0) >= 2
+        val versionStr = provider.metaData?.getString(PluginContract.METADATA_KEY_VERSION)
+            ?: provider.applicationInfo.metaData?.getString(PluginContract.METADATA_KEY_VERSION)
+        val isV2 = (versionStr?.substringBefore('.')?.toIntOrNull() ?: 0) >= 2
+        val supportsUdp = provider.metaData?.getBoolean(PluginContract.METADATA_KEY_SUPPORTS_UDP, false) == true
         var failure: Throwable? = null
         try {
-            initNativeFaster(provider)?.also { return InitResult(it, options, isV2) }
+            initNativeFaster(provider)?.also { return InitResult(it, options, isV2, supportsUdp) }
         } catch (t: Throwable) {
             Timber.w("Initializing native plugin faster mode failed")
             failure = t
@@ -173,7 +176,7 @@ object PluginManager {
             authority(provider.authority)
         }.build()
         try {
-            return initNativeFast(app.contentResolver, options, uri)?.let { InitResult(it, options, isV2) }
+            return initNativeFast(app.contentResolver, options, uri)?.let { InitResult(it, options, isV2, supportsUdp) }
         } catch (t: Throwable) {
             Timber.w("Initializing native plugin fast mode failed")
             failure?.also { t.addSuppressed(it) }
@@ -181,7 +184,7 @@ object PluginManager {
         }
 
         try {
-            return initNativeSlow(app.contentResolver, options, uri)?.let { InitResult(it, options, isV2) }
+            return initNativeSlow(app.contentResolver, options, uri)?.let { InitResult(it, options, isV2, supportsUdp) }
         } catch (t: Throwable) {
             failure?.also { t.addSuppressed(it) }
             throw t

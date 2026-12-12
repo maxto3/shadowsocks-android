@@ -182,6 +182,7 @@ class ProfileConfigFragment : PreferenceFragmentCompat(),
             plugin.value = pluginConfiguration.selected
             pluginConfigure.isEnabled = selected !is NoPlugin
             pluginConfigure.text = pluginConfiguration.getOptions().toString()
+            updateUdpFallbackSummary()
             if (!selected.trusted) {
                 Snackbar.make(requireView(), R.string.plugin_untrusted, Snackbar.LENGTH_LONG).show()
             }
@@ -227,12 +228,26 @@ class ProfileConfigFragment : PreferenceFragmentCompat(),
         }
     }
 
+    private fun updateUdpFallbackSummary() {
+        val fallbackProfile = DataStore.udpFallback?.let { ProfileManager.getProfile(it) }
+        if (fallbackProfile != null) {
+            udpFallback.summary = fallbackProfile.formattedName
+            return
+        }
+        val selectedPlugin = plugin.selectedEntry
+        val opts = pluginConfiguration.getOptions()
+        val udpOpt = opts["udp"]?.lowercase()
+        if (selectedPlugin != null && selectedPlugin.supportsUdp && udpOpt != "0" && udpOpt != "false") {
+            udpFallback.setSummary(R.string.plugin_udp_handled)
+        } else {
+            udpFallback.setSummary(R.string.plugin_disabled)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         isProxyApps.isChecked = DataStore.proxyApps // fetch proxyApps updated by AppManager
-        val fallbackProfile = DataStore.udpFallback?.let { ProfileManager.getProfile(it) }
-        if (fallbackProfile == null) udpFallback.setSummary(R.string.plugin_disabled)
-        else udpFallback.summary = fallbackProfile.formattedName
+        updateUdpFallbackSummary()
     }
 
     override fun onPreferenceChange(preference: Preference, newValue: Any?): Boolean = try {
@@ -240,6 +255,7 @@ class ProfileConfigFragment : PreferenceFragmentCompat(),
         pluginConfiguration = PluginConfiguration(pluginConfiguration.pluginsOptions +
                 (pluginConfiguration.selected to PluginOptions(selected, newValue as? String?)), selected)
         DataStore.plugin = pluginConfiguration.toString()
+        updateUdpFallbackSummary()
         makeDirt()
         true
     } catch (exc: RuntimeException) {

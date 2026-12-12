@@ -116,6 +116,14 @@ object PluginContract {
      */
     const val METADATA_KEY_EXECUTABLE_PATH = "com.github.shadowsocks.plugin.executable_path"
 
+    /**
+     * Boolean metadata indicating whether the plugin supports SIP003u UDP relay
+     * (listening on both TCP and UDP at SS_LOCAL_HOST:SS_LOCAL_PORT).
+     *
+     * Constant Value: "com.github.shadowsocks.plugin.supports_udp"
+     */
+    const val METADATA_KEY_SUPPORTS_UDP = "com.github.shadowsocks.plugin.supports_udp"
+
     const val METHOD_GET_EXECUTABLE = "shadowsocks:getExecutable"
 
     /** ConfigurationActivity result: fallback to manual edit mode.  */
